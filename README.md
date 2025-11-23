@@ -1,28 +1,32 @@
-# 🚀 NodaJPA - Un ORM inspiré de JPA pour Node.js
+# NodaJPA - ORM inspiré de JPA pour Node.js
 
+NodaJPA est une implémentation TypeScript inspirée de JPA (Java Persistence API), permettant une gestion fluide et intuitive des bases de données relationnelles avec Node.js.
 
+## Fonctionnalités
 
-NodaJPA est une implémentation inspirée de JPA en Java, permettant une gestion fluide et intuitive des bases de données relationnelles avec Node.js.
-
-## 🎯 Fonctionnalités
-
-✅ **Mapping des entités** comme en JPA\
-✅ **Requêtes simplifiées** avec un Entity Manager\
-✅ **Support multi-base de données** (PostgreSQL)\
-✅ **TypeScript supporté**\
-✅ **Gestion des migrations**
+- **Mapping des entités** avec décorateurs comme en JPA
+- **Relations** : `@OneToMany`, `@ManyToOne`, `@ManyToMany`
+- **Lifecycle callbacks** : `@PrePersist`, `@PostPersist`, `@PreUpdate`, `@PostUpdate`, `@PreRemove`, `@PostRemove`
+- **QueryBuilder fluent** inspiré de Criteria API
+- **Transactions** avec support des savepoints
+- **Repository pattern** comme Spring Data JPA
+- **Validations** inspirées de Bean Validation
+- **Pagination** intégrée
+- **Cascade** et **FetchType** (LAZY/EAGER)
+- **Versioning** pour le verrouillage optimiste
+- **Audit** automatique (`@CreatedDate`, `@LastModifiedDate`)
 
 ---
 
-## 📦 Installation
+## Installation
 
 ```sh
 npm install nodajpa
 ```
 
-### 📌 Configuration de la base de données
+### Configuration de la base de données
 
-Après l'installation, configurez votre environnement `.env` dans votre projet avec les informations suivantes :
+Configurez votre environnement `.env` :
 
 ```
 NODAJPA_HOST=localhost
@@ -32,175 +36,581 @@ NODAJPA_PASSWORD=pass
 NODAJPA_NAME=test_nodajpa
 ```
 
-⚠️ **Actuellement, NodaJPA ne supporte que PostgreSQL. D'autres bases de données seront ajoutées prochainement.**
+> **Note** : Actuellement, NodaJPA supporte uniquement PostgreSQL.
 
 ---
 
-## 🚀 Utilisation
+## Guide d'utilisation
 
-### 1️⃣ Définir une entité
+### 1. Définir une entité
 
 ```ts
-import { Column, Entity, ManyToOne, Table } from "nodajpa";
-
+import {
+    Entity, Table, Column, Id, GeneratedValue,
+    ManyToOne, OneToMany, CascadeType, FetchType,
+    CreatedDate, LastModifiedDate, Version,
+    PrePersist, PostPersist
+} from "nodajpa";
 
 @Table("genre")
-class Genre extends Entity{
-    @Column({primary_key:true,autoincrement:true})
-    id:number;
+class Genre extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
 
     @Column()
-    nom:string;
+    nom: string;
 
-    constructor(id:number,nom:string){
+    @OneToMany({ joinColumn: "id_genre", entity: () => User, cascade: [CascadeType.ALL] })
+    users: User[];
+
+    constructor(id?: number, nom?: string) {
         super();
-        this.id = id;
-        this.nom= nom;
+        this.id = id ?? 0;
+        this.nom = nom ?? '';
     }
 }
 
-
 @Table('utilisateur')
 class User extends Entity {
-    @Column({ name: 'id', primary_key: true, autoincrement: true })
+    @Id()
+    @GeneratedValue()
+    @Column({ name: 'id' })
     id: number;
-
 
     @Column()
     identifiant: string;
 
-    // JoinColumn est le nom de la foreign Key
-    // entity est la classe Entity dont la foreign key fait references
-    @ManyToOne({joinColumn:"id_genre",entity:Genre})
-    genre:Genre;
+    @ManyToOne({ joinColumn: "id_genre", entity: Genre, fetch: FetchType.EAGER })
+    genre: Genre;
 
     @Column()
     password: string;
 
-    constructor(id: number, identifiant: string, password: string,genre:Genre) {
+    @Column()
+    @CreatedDate()
+    createdAt: Date;
+
+    @Column()
+    @LastModifiedDate()
+    updatedAt: Date;
+
+    @Column()
+    @Version()
+    version: number;
+
+    @PrePersist()
+    beforeInsert() {
+        console.log('Avant insertion:', this.identifiant);
+    }
+
+    @PostPersist()
+    afterInsert() {
+        console.log('Après insertion:', this.id);
+    }
+
+    constructor(id?: number, identifiant?: string, password?: string, genre?: Genre) {
         super();
-        this.genre = genre ?? null;
         this.id = id ?? 0;
         this.identifiant = identifiant ?? '';
         this.password = password ?? '';
+        this.genre = genre ?? null;
     }
 }
 ```
 
-### 2️⃣ Configurer la connexion
-
-Après l'installation, configurez votre environnement `.env` dans votre projet avec les informations suivantes :
-
-```
-NODAJPA_HOST=localhost
-NODAJPA_PORT=5432
-NODAJPA_USER=postgres
-NODAJPA_PASSWORD=pass
-NODAJPA_NAME=test_nodajpa
-```
-
-⚠️ **Actuellement, NodaJPA ne supporte que PostgreSQL. D'autres bases de données seront ajoutées prochainement.**
-
-### 3️⃣ CRUD avec l’Entity Manager
-
-#### 🔍 Récupérer toutes les entrées
+### 2. CRUD basique
 
 ```ts
+// Récupérer toutes les entrées
 const users = await User.getAll();
-console.log(users);
-```
 
-**Resultat**
-
-    [
-        [class User extends Entity]{
-            id: 1,
-            identifiant: 'jean',
-            password: 'jean1234',
-            genre: [class Genre extends Entity] { 
-                id: 1, 
-                nom: 'm' 
-            }
-        },
-        [class User extends Entity]{
-            id: 2,
-            identifiant: 'jeanne',
-            password: 'jeanne564',
-            genre: [class Genre extends Entity] { 
-                id: 2, 
-                nom: 'f' 
-            }
-        }
-    ]
-
-#### 🔍 Récupérer une entrée par clé primaire
-
-```ts
+// Récupérer par clé primaire
 const user = await User.getByPrimaryKey(1);
-console.log(user);
-```
 
-**resultat**
-
-    [class User extends Entity]{
-        id: 1,
-        identifiant: 'jean',
-        password: 'jean1234',
-        genre: [class Genre extends Entity] { 
-            id: 1, 
-            nom: 'm' 
-        }
-    }
-
-#### 🔄 Sauvegarder une nouvelle entrée
-
-```ts
+// Créer une nouvelle entrée
 const newUser = new User(0, "JohnDoe", "password123");
 await newUser.save();
-```
 
-#### ✏️ Mettre à jour une entrée
-
-```ts
+// Mettre à jour
 newUser.password = "newSecurePassword";
 await newUser.update();
-```
 
-#### ❌ Supprimer une entrée
-
-```ts
+// Supprimer
 await newUser.delete();
+
+// Requête personnalisée
+await User.executeQuery("UPDATE utilisateur SET password = $1 WHERE id = $2", "pass", 1);
 ```
 
-#### 🏗️ Exécuter une requête personnalisée
+### 3. QueryBuilder (Criteria API)
 
 ```ts
-await User.executeQuery("UPDATE utilisateur SET password = $1 WHERE identifiant = $2", "securePass", "JohnDoe");
+import { createQuery } from "nodajpa";
+
+// Requête simple
+const users = await createQuery(User)
+    .where('identifiant', 'john')
+    .getMany();
+
+// Requête complexe
+const results = await createQuery(User)
+    .select('id', 'identifiant', 'password')
+    .where('id', 1)
+    .orWhere('identifiant', 'admin')
+    .whereLike('identifiant', '%doe%')
+    .whereIn('id', [1, 2, 3])
+    .whereBetween('id', 1, 100)
+    .whereNotNull('password')
+    .orderBy('id', 'DESC')
+    .limit(10)
+    .offset(0)
+    .getMany();
+
+// Premier résultat
+const firstUser = await createQuery(User)
+    .where('identifiant', 'john')
+    .getOne();
+
+// Compter les résultats
+const count = await createQuery(User)
+    .where('id', 1)
+    .count();
+
+// Vérifier l'existence
+const exists = await createQuery(User)
+    .where('identifiant', 'john')
+    .exists();
+
+// Pagination
+const page = await createQuery(User)
+    .orderBy('id', 'ASC')
+    .getPage(0, 10); // page 0, 10 éléments
+
+console.log(page.content);      // Les entités
+console.log(page.totalElements); // Total d'éléments
+console.log(page.totalPages);    // Nombre de pages
+console.log(page.hasNext);       // Page suivante existe?
+```
+
+### 4. Repository Pattern
+
+```ts
+import { Repository, createRepository } from "nodajpa";
+
+// Créer un repository
+const userRepository = createRepository<User, number>(User);
+
+// Opérations CRUD
+const user = await userRepository.findById(1);
+const allUsers = await userRepository.findAll();
+const exists = await userRepository.existsById(1);
+const count = await userRepository.count();
+
+// Recherche avec options
+const users = await userRepository.find({
+    where: { identifiant: 'john' },
+    orderBy: { id: 'DESC' },
+    limit: 10
+});
+
+// Pagination
+const page = await userRepository.findPage(0, 10, {
+    where: { genre: 1 },
+    orderBy: { identifiant: 'ASC' }
+});
+
+// Sauvegarder (insert ou update automatique)
+await userRepository.save(newUser);
+await userRepository.saveAll([user1, user2]);
+
+// Supprimer
+await userRepository.deleteById(1);
+await userRepository.delete(user);
+await userRepository.deleteAll();
+
+// Accès au QueryBuilder
+const qb = userRepository.createQueryBuilder();
+```
+
+### 5. Transactions
+
+```ts
+import { Transaction, runInTransaction, Transactional } from "nodajpa";
+
+// Transaction manuelle
+const transaction = new Transaction();
+try {
+    await transaction.begin();
+
+    await transaction.query('INSERT INTO utilisateur (identifiant) VALUES ($1)', ['john']);
+    await transaction.query('UPDATE utilisateur SET password = $1 WHERE id = $2', ['pass', 1]);
+
+    await transaction.commit();
+} catch (error) {
+    await transaction.rollback();
+    throw error;
+}
+
+// Transaction avec callback
+const result = await runInTransaction(async (tx) => {
+    await tx.query('INSERT INTO utilisateur (identifiant) VALUES ($1)', ['john']);
+    return await tx.query('SELECT * FROM utilisateur WHERE identifiant = $1', ['john']);
+});
+
+// Avec isolation level
+await runInTransaction(async (tx) => {
+    // ...
+}, { isolationLevel: 'SERIALIZABLE', readOnly: false });
+
+// Décorateur @Transactional
+class UserService {
+    @Transactional()
+    async createUser(name: string) {
+        // Cette méthode s'exécute dans une transaction
+        const user = new User(0, name, 'password');
+        await user.save();
+        return user;
+    }
+}
+
+// Savepoints
+await transaction.begin();
+const sp1 = await transaction.savepoint('sp1');
+// ... opérations
+await transaction.rollbackToSavepoint('sp1'); // Annuler jusqu'au savepoint
+await transaction.commit();
+```
+
+### 6. Validations
+
+```ts
+import {
+    NotNull, NotEmpty, NotBlank, Size, Min, Max,
+    Email, Pattern, Positive, Past, Future,
+    validate, validateOrFail
+} from "nodajpa";
+
+@Table('utilisateur')
+class User extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
+
+    @NotNull()
+    @NotBlank()
+    @Size({ min: 3, max: 50 })
+    @Column()
+    identifiant: string;
+
+    @NotNull()
+    @Email()
+    @Column()
+    email: string;
+
+    @NotNull()
+    @Size({ min: 8 })
+    @Pattern(/^(?=.*[A-Z])(?=.*[0-9])/)
+    @Column()
+    password: string;
+
+    @Min(0)
+    @Max(150)
+    @Column()
+    age: number;
+
+    @Positive()
+    @Column()
+    balance: number;
+
+    @Past()
+    @Column()
+    birthDate: Date;
+}
+
+// Valider une entité
+const user = new User();
+user.identifiant = 'ab'; // Trop court
+
+const result = validate(user);
+if (!result.valid) {
+    console.log(result.errors);
+    // [{ property: 'identifiant', message: 'identifiant doit avoir une taille entre 3 et 50' }]
+}
+
+// Ou lever une exception
+try {
+    validateOrFail(user);
+} catch (error) {
+    console.log(error.errors);
+}
+
+// Méthode intégrée à l'entité
+user.validateOrFail();
+```
+
+### 7. Lifecycle Callbacks
+
+```ts
+import {
+    PrePersist, PostPersist,
+    PreUpdate, PostUpdate,
+    PreRemove, PostRemove,
+    PostLoad
+} from "nodajpa";
+
+@Table('utilisateur')
+class User extends Entity {
+    @PrePersist()
+    beforeInsert() {
+        // Exécuté avant save()
+        this.createdAt = new Date();
+        console.log('Avant insertion');
+    }
+
+    @PostPersist()
+    afterInsert() {
+        // Exécuté après save()
+        console.log('Utilisateur créé avec ID:', this.id);
+    }
+
+    @PreUpdate()
+    beforeUpdate() {
+        // Exécuté avant update()
+        this.updatedAt = new Date();
+    }
+
+    @PostUpdate()
+    afterUpdate() {
+        // Exécuté après update()
+        console.log('Utilisateur mis à jour');
+    }
+
+    @PreRemove()
+    beforeDelete() {
+        // Exécuté avant delete()
+        console.log('Suppression en cours...');
+    }
+
+    @PostRemove()
+    afterDelete() {
+        // Exécuté après delete()
+        console.log('Utilisateur supprimé');
+    }
+
+    @PostLoad()
+    afterLoad() {
+        // Exécuté après chargement depuis la DB
+        console.log('Entité chargée');
+    }
+}
+```
+
+### 8. Relations
+
+#### ManyToOne / OneToMany
+
+```ts
+@Table("genre")
+class Genre extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
+
+    @Column()
+    nom: string;
+
+    @OneToMany({
+        joinColumn: "id_genre",
+        entity: () => User,
+        cascade: [CascadeType.ALL],
+        fetch: FetchType.LAZY,
+        orphanRemoval: true
+    })
+    users: User[];
+}
+
+@Table('utilisateur')
+class User extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
+
+    @ManyToOne({
+        joinColumn: "id_genre",
+        entity: Genre,
+        cascade: [CascadeType.PERSIST, CascadeType.MERGE],
+        fetch: FetchType.EAGER
+    })
+    genre: Genre;
+}
+```
+
+#### ManyToMany
+
+```ts
+@Table("etudiant")
+class Etudiant extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
+
+    @Column()
+    nom: string;
+
+    @ManyToMany({
+        entity: () => Cours,
+        joinTable: {
+            name: "etudiant_cours",
+            joinColumn: "etudiant_id",
+            inverseJoinColumn: "cours_id"
+        },
+        cascade: [CascadeType.PERSIST]
+    })
+    cours: Cours[];
+}
+
+@Table("cours")
+class Cours extends Entity {
+    @Id()
+    @GeneratedValue()
+    @Column()
+    id: number;
+
+    @Column()
+    titre: string;
+
+    @ManyToMany({
+        entity: () => Etudiant,
+        mappedBy: "cours"
+    })
+    etudiants: Etudiant[];
+}
+```
+
+### 9. Types Cascade et Fetch
+
+```ts
+import { CascadeType, FetchType } from "nodajpa";
+
+// CascadeType
+CascadeType.PERSIST  // Cascade lors de save()
+CascadeType.MERGE    // Cascade lors de update()
+CascadeType.REMOVE   // Cascade lors de delete()
+CascadeType.REFRESH  // Cascade lors de refresh
+CascadeType.DETACH   // Cascade lors de detach
+CascadeType.ALL      // Toutes les opérations
+
+// FetchType
+FetchType.LAZY   // Chargement à la demande
+FetchType.EAGER  // Chargement immédiat
+```
+
+### 10. Autres décorateurs
+
+```ts
+// @Transient - Exclut le champ de la persistance
+@Transient()
+temporaryData: string;
+
+// @Version - Verrouillage optimiste
+@Version()
+@Column()
+version: number;
+
+// @Temporal - Type de date
+@Temporal('TIMESTAMP')
+@Column()
+createdAt: Date;
+
+// @Enumerated - Mapping d'enum
+@Enumerated('STRING')
+@Column()
+status: UserStatus;
+
+// @Lob - Large Object
+@Lob()
+@Column()
+description: string;
 ```
 
 ---
 
-## 🏗️ Architecture
+## API de référence
 
-📌 **Entity Manager** - Gestion des entités et des transactions\
-📌 **Repositories** - CRUD simplifié pour chaque entité\
+### Entity (méthodes statiques)
 
+| Méthode | Description |
+|---------|-------------|
+| `getAll<T>()` | Récupère toutes les entités |
+| `getByPrimaryKey<T>(id)` | Récupère par clé primaire |
+| `count()` | Compte les entités |
+| `deleteAll()` | Supprime toutes les entités |
+| `executeQuery(sql, ...params)` | Exécute une requête SQL |
+
+### Entity (méthodes d'instance)
+
+| Méthode | Description |
+|---------|-------------|
+| `save()` | Insère l'entité |
+| `update()` | Met à jour l'entité |
+| `delete()` | Supprime l'entité |
+| `validate()` | Valide l'entité |
+| `validateOrFail()` | Valide ou lance une exception |
+
+### QueryBuilder
+
+| Méthode | Description |
+|---------|-------------|
+| `select(...columns)` | Colonnes à sélectionner |
+| `distinct()` | Résultats distincts |
+| `where(column, value)` | Condition WHERE |
+| `andWhere(column, value)` | Condition AND |
+| `orWhere(column, value)` | Condition OR |
+| `whereIn(column, values)` | WHERE IN |
+| `whereLike(column, pattern)` | WHERE LIKE |
+| `whereBetween(column, min, max)` | WHERE BETWEEN |
+| `whereNull(column)` | WHERE IS NULL |
+| `orderBy(column, direction)` | ORDER BY |
+| `limit(n)` | LIMIT |
+| `offset(n)` | OFFSET |
+| `getMany()` | Exécute et retourne tous les résultats |
+| `getOne()` | Exécute et retourne le premier résultat |
+| `count()` | Compte les résultats |
+| `exists()` | Vérifie l'existence |
+| `getPage(page, size)` | Pagination |
 
 ---
 
-## 📜 Roadmap
+## CLI - Génération de modèles
 
--
+Générez des entités depuis votre base de données :
 
-🚧 **Le projet est encore en plein développement. De nouvelles fonctionnalités seront ajoutées prochainement !** 🚧
+```sh
+npx nodajpa generate <tableName> -d <outputDir>
+```
 
 ---
 
-## 📄 Licence
+## Roadmap
+
+- [ ] Support MySQL/MariaDB
+- [ ] Support SQLite
+- [ ] Cache de second niveau
+- [ ] Requêtes nommées
+- [ ] Batch operations
+
+---
+
+## Licence
 
 Ce projet est sous licence **MIT**.
 
-📌 **Auteur** : [Mamitiana Faneva](https://mamitiana-faneva.pages.dev/)
+**Auteur** : [Mamitiana Faneva](https://mamitiana-faneva.pages.dev/)
 
-📢 **Contributions bienvenues !** 🚀
-
+**Contributions bienvenues !**

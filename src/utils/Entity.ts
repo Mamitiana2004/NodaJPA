@@ -2,11 +2,30 @@ import DBConfig from "../config/db.config";
 import { TableMetadata } from "../interfaces/db.metadata";
 import { getPrimaryKey, getTableStructure } from "./db_decorator.process";
 import { countSQL, deleteAllSQL, deleteSQL, getAllSQL, getByPrimaryKeySQL, getBySQL, insertSQL, updateBySQL, updateSQL } from "./generator.process";
+import { executeLifecycleCallback, LifecycleKeys } from "../decorators/lifecycle.decorator";
+import { validate, ValidationError } from "../decorators/validation.decorator";
 
 export abstract class Entity {
 
     static getTableMetadata(): TableMetadata {
         return getTableStructure(this);
+    }
+
+    /**
+     * Valide l'entité selon les décorateurs de validation
+     */
+    validate(): { valid: boolean; errors: { property: string; message: string }[] } {
+        return validate(this);
+    }
+
+    /**
+     * Valide l'entité et lance une exception si invalide
+     */
+    validateOrFail(): void {
+        const result = this.validate();
+        if (!result.valid) {
+            throw new ValidationError(result.errors);
+        }
     }
 
     static async mapDataToEntity<T extends Entity>(data: Record<string, any>): Promise<T> {
@@ -136,24 +155,60 @@ export abstract class Entity {
     }
 
     async save(): Promise<void> {
+        // Exécuter @PrePersist
+        await executeLifecycleCallback(this, LifecycleKeys.PRE_PERSIST);
+
+        // Gérer @CreatedDate
+        const createdDates = Reflect.getMetadata("createdDates", this.constructor) || [];
+        for (const prop of createdDates) {
+            (this as any)[prop] = new Date();
+        }
+
         const pool = await DBConfig.createInstance();
         const columns = (this.constructor as typeof Entity).getTableMetadata().columns;
-        const insertColumns = columns.filter((column) => !column.autoincrement);
+        const transients = Reflect.getMetadata("transients", this.constructor) || [];
+        const insertColumns = columns.filter((column) =>
+            !column.autoincrement && !transients.includes(column.propertyKey)
+        );
         const columnValues = insertColumns.map((column) => (this as any)[column.propertyKey]);
         const query = insertSQL(this.constructor);
         await pool.query(query, columnValues);
+
+        // Exécuter @PostPersist
+        await executeLifecycleCallback(this, LifecycleKeys.POST_PERSIST);
     }
 
     async update(): Promise<void> {
+        // Exécuter @PreUpdate
+        await executeLifecycleCallback(this, LifecycleKeys.PRE_UPDATE);
+
+        // Gérer @LastModifiedDate
+        const lastModifiedDates = Reflect.getMetadata("lastModifiedDates", this.constructor) || [];
+        for (const prop of lastModifiedDates) {
+            (this as any)[prop] = new Date();
+        }
+
+        // Gérer @Version (verrouillage optimiste)
+        const versionProp = Reflect.getMetadata("version", this.constructor);
+        if (versionProp) {
+            (this as any)[versionProp] = ((this as any)[versionProp] || 0) + 1;
+        }
+
         const pool = await DBConfig.createInstance();
         const columns = (this.constructor as typeof Entity).getTableMetadata().columns;
-        const updateColumn = columns.filter((column) => !column.primary_key);
+        const transients = Reflect.getMetadata("transients", this.constructor) || [];
+        const updateColumn = columns.filter((column) =>
+            !column.primary_key && !transients.includes(column.propertyKey)
+        );
         const primary_key = getPrimaryKey(this.constructor as typeof Entity);
-        const columnUpdated = updateColumn;
+        const columnUpdated = [...updateColumn];
         columnUpdated.push(primary_key);
         const columnValues = columnUpdated.map((column) => (this as any)[column.propertyKey]);
         const query = updateSQL(this.constructor);
         await pool.query(query, columnValues);
+
+        // Exécuter @PostUpdate
+        await executeLifecycleCallback(this, LifecycleKeys.POST_UPDATE);
     }
 
     static async updateAll(): Promise<void> {
@@ -180,9 +235,15 @@ export abstract class Entity {
     }
 
     async delete(): Promise<void> {
+        // Exécuter @PreRemove
+        await executeLifecycleCallback(this, LifecycleKeys.PRE_REMOVE);
+
         const pool = await DBConfig.createInstance();
         const query = deleteSQL(this.constructor);
         await pool.query(query);
+
+        // Exécuter @PostRemove
+        await executeLifecycleCallback(this, LifecycleKeys.POST_REMOVE);
     }
 
     static async deleteAll(): Promise<void> {
