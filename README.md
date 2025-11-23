@@ -4,6 +4,7 @@ NodaJPA est une implémentation TypeScript inspirée de JPA (Java Persistence AP
 
 ## Fonctionnalités
 
+- **Multi-bases de données** : PostgreSQL, MySQL/MariaDB, SQLite
 - **Mapping des entités** avec décorateurs comme en JPA
 - **Relations** : `@OneToMany`, `@ManyToOne`, `@ManyToMany`
 - **Lifecycle callbacks** : `@PrePersist`, `@PostPersist`, `@PreUpdate`, `@PostUpdate`, `@PreRemove`, `@PostRemove`
@@ -24,19 +25,73 @@ NodaJPA est une implémentation TypeScript inspirée de JPA (Java Persistence AP
 npm install nodajpa
 ```
 
-### Configuration de la base de données
+### Installation des drivers (optionnel)
 
-Configurez votre environnement `.env` :
+```sh
+# PostgreSQL (inclus par défaut)
+npm install pg
 
+# MySQL / MariaDB
+npm install mysql2
+
+# SQLite
+npm install better-sqlite3
 ```
+
+---
+
+## Configuration de la base de données
+
+### Option 1 : Variables d'environnement
+
+Configurez votre fichier `.env` :
+
+```env
+# Type de base de données : postgresql, mysql, mariadb, sqlite
+NODAJPA_TYPE=postgresql
+
+# Configuration serveur (PostgreSQL/MySQL)
 NODAJPA_HOST=localhost
 NODAJPA_PORT=5432
 NODAJPA_USER=postgres
 NODAJPA_PASSWORD=pass
 NODAJPA_NAME=test_nodajpa
+
+# Configuration SQLite (optionnel)
+NODAJPA_FILENAME=./database.sqlite
 ```
 
-> **Note** : Actuellement, NodaJPA supporte uniquement PostgreSQL.
+### Option 2 : Configuration programmatique
+
+```ts
+import { createConnection, ConnectionConfig } from 'nodajpa';
+
+// PostgreSQL
+await createConnection({
+    type: 'postgresql',
+    host: 'localhost',
+    port: 5432,
+    username: 'postgres',
+    password: 'pass',
+    database: 'mydb'
+});
+
+// MySQL / MariaDB
+await createConnection({
+    type: 'mysql', // ou 'mariadb'
+    host: 'localhost',
+    port: 3306,
+    username: 'root',
+    password: 'pass',
+    database: 'mydb'
+});
+
+// SQLite
+await createConnection({
+    type: 'sqlite',
+    database: './mydb.sqlite'
+});
+```
 
 ---
 
@@ -597,13 +652,28 @@ npx nodajpa generate <tableName> -d <outputDir>
 
 ---
 
+## Bases de données supportées
+
+| Base de données | Driver | Status |
+|-----------------|--------|--------|
+| PostgreSQL | `pg` | ✅ Supporté |
+| MySQL | `mysql2` | ✅ Supporté |
+| MariaDB | `mysql2` | ✅ Supporté |
+| SQLite | `better-sqlite3` | ✅ Supporté |
+
+---
+
 ## Roadmap
 
-- [ ] Support MySQL/MariaDB
-- [ ] Support SQLite
+- [x] Support PostgreSQL
+- [x] Support MySQL/MariaDB
+- [x] Support SQLite
 - [ ] Cache de second niveau
-- [ ] Requêtes nommées
+- [ ] Requêtes nommées (Named Queries)
 - [ ] Batch operations
+- [ ] EntityManager complet
+- [ ] Embedded / Embeddable
+- [ ] Inheritance mapping
 
 ---
 

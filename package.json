@@ -1,6 +1,6 @@
 {
 	"name": "nodajpa",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"main": "dist/src/index.js",
 	"types": "dist/src/index.d.ts",
 	"bin": {
@@ -20,16 +20,21 @@
 		"entity",
 		"persistence",
 		"postgresql",
+		"mysql",
+		"mariadb",
+		"sqlite",
 		"query-builder",
 		"repository",
 		"transaction",
 		"validation",
-		"decorator"
+		"decorator",
+		"multi-database"
 	],
 	"author": "Mamitiana Faneva <https://mamitiana-faneva.pages.dev/>",
-	"description": "Une implémentation inspirée de JPA pour Node.js, simplifiant la gestion des bases de données relationnelles.",
+	"description": "ORM inspiré de JPA pour Node.js avec support multi-base de données (PostgreSQL, MySQL, SQLite).",
 	"license": "MIT",
 	"devDependencies": {
+		"@types/better-sqlite3": "^7.6.12",
 		"@types/jest": "^29.5.14",
 		"@types/node": "^24.10.1",
 		"@types/pg": "^8.11.11",
@@ -42,5 +47,21 @@
 		"dotenv": "^16.4.7",
 		"pg": "^8.13.3",
 		"reflect-metadata": "^0.2.2"
+	},
+	"optionalDependencies": {
+		"mysql2": "^3.11.0",
+		"better-sqlite3": "^11.0.0"
+	},
+	"peerDependencies": {
+		"mysql2": "^3.0.0",
+		"better-sqlite3": "^9.0.0 || ^10.0.0 || ^11.0.0"
+	},
+	"peerDependenciesMeta": {
+		"mysql2": {
+			"optional": true
+		},
+		"better-sqlite3": {
+			"optional": true
+		}
 	}
 }

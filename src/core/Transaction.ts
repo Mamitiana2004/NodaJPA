@@ -1,9 +1,10 @@
-import { Pool, PoolClient } from 'pg';
 import DBConfig from '../config/db.config';
+import { TransactionClient, DatabaseDriver, QueryResult } from '../drivers';
 
 /**
  * Transaction Manager - Gestion des transactions comme en JPA
  * Supporte les transactions avec commit/rollback et les savepoints
+ * Compatible avec PostgreSQL, MySQL/MariaDB et SQLite
  */
 
 export type IsolationLevel =
@@ -18,8 +19,8 @@ export interface TransactionOptions {
 }
 
 export class Transaction {
-    private client: PoolClient | null = null;
-    private pool: Pool | null = null;
+    private client: TransactionClient | null = null;
+    private driver: DatabaseDriver | null = null;
     private isActive: boolean = false;
     private savepointCounter: number = 0;
 
@@ -31,16 +32,18 @@ export class Transaction {
             throw new Error('Transaction déjà active');
         }
 
-        this.pool = await DBConfig.createInstance();
-        this.client = await this.pool.connect();
+        this.driver = await DBConfig.createInstance();
+        this.client = await this.driver.getClient();
 
         let beginQuery = 'BEGIN';
 
-        if (options?.isolationLevel) {
+        // PostgreSQL et MySQL supportent ISOLATION LEVEL
+        if (options?.isolationLevel && this.driver.type !== 'sqlite') {
             beginQuery += ` ISOLATION LEVEL ${options.isolationLevel}`;
         }
 
-        if (options?.readOnly) {
+        // READ ONLY pour PostgreSQL
+        if (options?.readOnly && this.driver.type === 'postgresql') {
             beginQuery += ' READ ONLY';
         }
 
@@ -116,7 +119,7 @@ export class Transaction {
     /**
      * Exécute une requête dans la transaction
      */
-    async query(sql: string, params?: any[]): Promise<any> {
+    async query(sql: string, params?: any[]): Promise<QueryResult> {
         if (!this.isActive || !this.client) {
             throw new Error('Aucune transaction active');
         }
@@ -134,8 +137,15 @@ export class Transaction {
     /**
      * Obtient le client de la transaction
      */
-    getClient(): PoolClient | null {
+    getClient(): TransactionClient | null {
         return this.client;
+    }
+
+    /**
+     * Obtient le type de base de données
+     */
+    getDatabaseType(): string | null {
+        return this.driver?.type || null;
     }
 
     /**
@@ -255,24 +265,24 @@ export class TransactionalEntityManager {
         const pkColumn = tableMetadata.columns.find((c: any) => c.primary_key);
 
         const sql = `SELECT * FROM ${tableMetadata.table} WHERE ${pkColumn.name} = $1`;
-        const { rows } = await this.transaction.query(sql, [id]);
+        const result = await this.transaction.query(sql, [id]);
 
-        if (rows.length === 0) return null;
-        return await entityClass.mapDataToEntity(rows[0]) as T;
+        if (result.rows.length === 0) return null;
+        return await entityClass.mapDataToEntity(result.rows[0]) as T;
     }
 
     /**
      * Exécute une requête native
      */
-    async createNativeQuery(sql: string, params?: any[]): Promise<any> {
+    async createNativeQuery(sql: string, params?: any[]): Promise<QueryResult> {
         return await this.transaction.query(sql, params);
     }
 
     /**
-     * Flush - Force la synchronisation (dans PostgreSQL, c'est automatique)
+     * Flush - Force la synchronisation
      */
     async flush(): Promise<void> {
-        // En PostgreSQL, les modifications sont immédiatement visibles dans la transaction
+        // Les modifications sont immédiatement visibles dans la transaction
         // Cette méthode existe pour compatibilité avec JPA
     }
 }

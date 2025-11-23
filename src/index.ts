@@ -80,6 +80,25 @@ export {
     InjectRepository
 } from "./core/Repository";
 
+// Drivers et connexion multi-DB
+export {
+    DatabaseDriver,
+    ConnectionConfig,
+    DatabaseType,
+    QueryResult,
+    ConnectionManager,
+    getConnection,
+    createConnection,
+    createConnectionFromEnv,
+    InjectConnection,
+    PostgreSQLDriver,
+    MySQLDriver,
+    SQLiteDriver
+} from "./drivers";
+
+// Configuration
+export { default as DBConfig } from "./config/db.config";
+
 // Types pour les métadonnées
 export type {
     ColumnMetaData,
