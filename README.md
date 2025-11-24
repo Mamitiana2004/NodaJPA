@@ -642,12 +642,165 @@ description: string;
 
 ---
 
-## CLI - Génération de modèles
+## CLI - Ligne de commande
 
-Générez des entités depuis votre base de données :
+NodaJPA fournit une CLI complète pour gérer votre projet, vos entités, migrations et schéma.
+
+### Installation globale (optionnel)
 
 ```sh
-npx nodajpa generate <tableName> -d <outputDir>
+npm install -g nodajpa
+```
+
+### Commandes disponibles
+
+#### Initialisation
+
+```sh
+# Initialiser un nouveau projet NodaJPA
+npx nodajpa init
+
+# Forcer la réinitialisation (écrase les fichiers existants)
+npx nodajpa init --force
+```
+
+Cette commande crée :
+- `.env` avec la configuration de base de données
+- `nodajpa.config.ts` fichier de configuration
+- `src/entities/` dossier pour les entités
+- `src/migrations/` dossier pour les migrations
+
+#### Gestion des entités
+
+```sh
+# Créer une nouvelle entité vide
+npx nodajpa entity create <name>
+npx nodajpa entity create Product
+npx nodajpa entity create User -d ./src/models
+
+# Générer une entité depuis une table existante
+npx nodajpa generate <tableName>
+npx nodajpa generate users
+npx nodajpa generate users -d ./src/entities
+```
+
+#### Gestion des migrations
+
+```sh
+# Créer une nouvelle migration
+npx nodajpa migration create <name>
+npx nodajpa migration create AddUsersTable
+npx nodajpa migration create AddUsersTable -d ./migrations
+
+# Exécuter les migrations en attente
+npx nodajpa migration run
+npx nodajpa migration run -d ./migrations
+
+# Annuler la dernière migration
+npx nodajpa migration revert
+npx nodajpa migration revert -d ./migrations
+
+# Voir le statut des migrations
+npx nodajpa migration status
+npx nodajpa migration status -d ./migrations
+```
+
+#### Gestion du schéma
+
+```sh
+# Afficher toutes les tables de la base de données
+npx nodajpa schema show
+
+# Décrire la structure d'une table
+npx nodajpa schema describe <tableName>
+npx nodajpa schema describe users
+
+# Supprimer toutes les tables (DANGER!)
+npx nodajpa schema drop
+npx nodajpa schema drop --force  # Sans confirmation
+```
+
+### Exemple de workflow
+
+```sh
+# 1. Initialiser le projet
+npx nodajpa init
+
+# 2. Configurer .env avec vos paramètres de connexion
+
+# 3. Voir les tables existantes
+npx nodajpa schema show
+
+# 4. Générer des entités depuis les tables existantes
+npx nodajpa generate users
+npx nodajpa generate products
+npx nodajpa generate orders
+
+# 5. Ou créer de nouvelles entités
+npx nodajpa entity create Category
+
+# 6. Créer une migration
+npx nodajpa migration create AddCategoryTable
+
+# 7. Exécuter les migrations
+npx nodajpa migration run
+```
+
+### Structure des fichiers générés
+
+**Entité générée (`users.entity.ts`):**
+```ts
+import { Entity, Table, Column, Id, GeneratedValue } from 'nodajpa';
+
+@Table('users')
+export class Users extends Entity {
+
+    @Id()
+    @GeneratedValue()
+    @Column({ name: 'id' })
+    id: number;
+
+    @Column({ name: 'email' })
+    email: string;
+
+    @Column({ name: 'password' })
+    password: string;
+
+    @Column({ name: 'created_at' })
+    created_at: Date | null;
+
+    constructor(id?: number, email?: string, password?: string, created_at?: Date) {
+        super();
+        this.id = id ?? 0;
+        this.email = email ?? '';
+        this.password = password ?? '';
+        this.created_at = created_at ?? null;
+    }
+}
+```
+
+**Migration générée (`1700000000000_AddUsersTable.ts`):**
+```ts
+import { Entity } from 'nodajpa';
+
+export default {
+    name: 'AddUsersTable',
+    timestamp: 1700000000000,
+
+    async up(): Promise<void> {
+        await Entity.executeQuery(`
+            -- Écrivez votre migration ici
+            -- CREATE TABLE ...
+        `);
+    },
+
+    async down(): Promise<void> {
+        await Entity.executeQuery(`
+            -- Annulez votre migration ici
+            -- DROP TABLE ...
+        `);
+    }
+};
 ```
 
 ---

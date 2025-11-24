@@ -1,81 +1,134 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander';
-import fs from 'fs';
-import path from 'path';
-import { generateTypecriptModel, getColumn } from './config/command.process';
-import readline from 'readline';
-import { getTableName } from '../utils/db_decorator.process';
+import { initCommand } from './commands/init.command';
+import { entityCreateCommand } from './commands/entity.command';
+import { generateCommand } from './commands/generate.command';
+import {
+    migrationCreateCommand,
+    migrationRunCommand,
+    migrationRevertCommand,
+    migrationStatusCommand
+} from './commands/migration.command';
+import {
+    schemaShowCommand,
+    schemaDropCommand,
+    schemaDescribeCommand
+} from './commands/schema.command';
 
 const program = new Command();
 
-const askQuestion = (question: string): Promise<string> => {
-	const rl = readline.createInterface({
-		input: process.stdin,
-		output: process.stdout,
-	});
-
-	return new Promise((resolve) => {
-		rl.question(question, (answer) => {
-			rl.close();
-			resolve(answer.trim().toLowerCase()); // Normaliser la réponse
-		});
-	});
-};
-
-const askCreateModelForFK = async (foreignTable: string, tableName: string): Promise<boolean> => {
-	const answer = await askQuestion(`Voulez-vous créer un modèle pour la table "${foreignTable}" qui est une clé étrangère de ${tableName}? (o/n) : `);
-	return answer === 'o';
-};
-
-const generateModelAndDependencies = async (tableName: string, outputDir: string, fkColumns: any[] = []) => {
-	try {
-		// Récupérer les colonnes de la table, y compris les FK
-		const columns = await getColumn(tableName);
-
-		// Parcourir les FK et poser une question pour chaque table référencée
-		for (const column of columns) {
-			if (column.foreignKey) {
-				const { table: foreignTable } = column.foreignKey;
-
-				// Demander si l'utilisateur souhaite créer un modèle pour la table référencée
-				const shouldCreateModel = await askCreateModelForFK(foreignTable, tableName);
-
-				if (shouldCreateModel) {
-					// Ajouter la FK à la liste des FK à inclure
-					fkColumns.push({ column: column.name, foreignTable });
-
-					// Générer récursivement le modèle pour la table référencée
-					await generateModelAndDependencies(foreignTable,outputDir);
-				}
-			}
-		}
-
-		// Générer le modèle pour la table actuelle
-		const template = await generateTypecriptModel(tableName, fkColumns);
-		const filePath = path.join(outputDir, `${tableName}.model.ts`);
-		fs.writeFileSync(filePath, template);
-		console.log(`Generated ${filePath}`);
-
-
-	} catch (err) {
-		console.error('Erreur lors de la génération des modèles :', err);
-	}
-};
-
 program
-	.version('1.0.0')
-	.description('Generate NodaJPA code from a template');
+    .name('nodajpa')
+    .version('1.1.0')
+    .description('NodaJPA CLI - ORM inspiré de JPA pour Node.js');
 
+// ===========================================
+// Commande: init
+// ===========================================
 program
-	.command('generate <name>')
-	.description('Generate a new NodaJPA Model')
-	.option('-d, --dir <directory>', 'Specify the output directory', process.cwd())
-	.action(async (name: string, options: { dir: string }) => {
-		if (!fs.existsSync(options.dir)) {
-			fs.mkdirSync(options.dir, { recursive: true });
-		}
-		await generateModelAndDependencies(name,options.dir);
-	});
+    .command('init')
+    .description('Initialise la configuration NodaJPA')
+    .option('-f, --force', 'Écrase les fichiers existants')
+    .action(initCommand);
+
+// ===========================================
+// Commandes: entity
+// ===========================================
+const entityCmd = program
+    .command('entity')
+    .description('Gestion des entités');
+
+entityCmd
+    .command('create <name>')
+    .description('Crée une nouvelle entité vide')
+    .option('-d, --dir <directory>', 'Dossier de sortie')
+    .action(entityCreateCommand);
+
+// ===========================================
+// Commande: generate (alias de entity:generate)
+// ===========================================
+program
+    .command('generate <tableName>')
+    .description('Génère une entité depuis une table de la base de données')
+    .option('-d, --dir <directory>', 'Dossier de sortie')
+    .action(generateCommand);
+
+// ===========================================
+// Commandes: migration
+// ===========================================
+const migrationCmd = program
+    .command('migration')
+    .description('Gestion des migrations');
+
+migrationCmd
+    .command('create <name>')
+    .description('Crée une nouvelle migration')
+    .option('-d, --dir <directory>', 'Dossier des migrations')
+    .action(migrationCreateCommand);
+
+migrationCmd
+    .command('run')
+    .description('Exécute les migrations en attente')
+    .option('-d, --dir <directory>', 'Dossier des migrations')
+    .action(migrationRunCommand);
+
+migrationCmd
+    .command('revert')
+    .description('Annule la dernière migration')
+    .option('-d, --dir <directory>', 'Dossier des migrations')
+    .action(migrationRevertCommand);
+
+migrationCmd
+    .command('status')
+    .description('Affiche le statut des migrations')
+    .option('-d, --dir <directory>', 'Dossier des migrations')
+    .action(migrationStatusCommand);
+
+// ===========================================
+// Commandes: schema
+// ===========================================
+const schemaCmd = program
+    .command('schema')
+    .description('Gestion du schéma de la base de données');
+
+schemaCmd
+    .command('show')
+    .description('Affiche les tables de la base de données')
+    .action(schemaShowCommand);
+
+schemaCmd
+    .command('describe <tableName>')
+    .description('Décrit la structure d\'une table')
+    .action(schemaDescribeCommand);
+
+schemaCmd
+    .command('drop')
+    .description('Supprime toutes les tables (DANGER!)')
+    .option('-f, --force', 'Force la suppression sans confirmation')
+    .action(schemaDropCommand);
+
+// ===========================================
+// Aide personnalisée
+// ===========================================
+program.addHelpText('after', `
+Exemples:
+  $ nodajpa init                          # Initialiser le projet
+  $ nodajpa generate users                # Générer l'entité depuis la table 'users'
+  $ nodajpa entity create Product         # Créer une entité vide 'Product'
+  $ nodajpa migration create AddUsers     # Créer une migration
+  $ nodajpa migration run                 # Exécuter les migrations
+  $ nodajpa migration revert              # Annuler la dernière migration
+  $ nodajpa migration status              # Voir le statut des migrations
+  $ nodajpa schema show                   # Afficher les tables
+  $ nodajpa schema describe users         # Décrire la table 'users'
+
+Documentation: https://github.com/Mamitiana2004/NodaJPA
+`);
 
 program.parse(process.argv);
+
+// Si aucune commande n'est spécifiée, afficher l'aide
+if (!process.argv.slice(2).length) {
+    program.outputHelp();
+}
